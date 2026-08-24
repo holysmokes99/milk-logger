@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Milk Log">
 <meta name="theme-color" content="#4A5C3A">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="manifest" href="manifest.json?v=1.0.43">
+<link rel="manifest" href="manifest.json?v=1.0.44">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap');
@@ -1276,6 +1276,9 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       }
 
       document.getElementById('confirmBox').classList.add('visible');
+      // Auto-open edit form so user can verify/correct parsed values
+      // editMode stays false for voice recordings — no summary modal on save
+      document.getElementById('btnEdit').click();
       setStatus('');
 
     } catch (err) {
@@ -1300,7 +1303,8 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
   document.getElementById('btnEdit').addEventListener('click', () => {
     const form = document.getElementById('editForm');
     if (!pendingEntry) return;
-    editMode = true;
+    // Only set editMode=true if this was triggered by card edit button, not auto-open
+    // editMode is set before this click for card edits, left as-is for voice recordings
 
     if (pendingEntry.type === 'milk') {
       const entryDate = localDateStr(pendingEntry.date || new Date());
@@ -1772,6 +1776,6 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
     </div>
   </div>
 
-  <div class="footer">App last edited: Aug 21, 2026 9:45AM · v1.0.43</div>
+  <div class="footer">App last edited: Aug 24, 2026 8:30AM · v1.0.44</div>
 </body>
 </html>
