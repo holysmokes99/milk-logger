@@ -4,7 +4,7 @@
 // If offline, falls back to cached version.
 // When a new version is detected, activates immediately on next open.
 
-const CACHE_NAME = 'milk-logger-v1.0.47';
+const CACHE_NAME = 'milk-logger-v1.1.0';
 
 const FILES_TO_CACHE = [
   '/milk-logger/milk-logger.html',
@@ -31,7 +31,7 @@ self.addEventListener('activate', event => {
     caches.keys().then(cacheNames => {
       return Promise.all(
         cacheNames
-          .filter(name => name !== CACHE_NAME)
+          .filter(name => name.startsWith('milk-logger-') && name !== CACHE_NAME)
           .map(name => caches.delete(name))
       );
     })

@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Milk Log">
 <meta name="theme-color" content="#4A5C3A">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="manifest" href="manifest.json?v=1.0.47">
+<link rel="manifest" href="manifest.json?v=1.1.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap');
@@ -749,7 +749,7 @@
 <div id="setupScreen">
   <h2>Enter your API key</h2>
   <p>Your key is saved in this browser so you only need to enter it once.</p>
-  <input id="keyInput" type="password" placeholder="sk-ant-api03-..." autocomplete="off" autocorrect="off" spellcheck="false" />
+  <input id="keyInput" type="password" placeholder="Enter API key" autocomplete="off" autocorrect="off" spellcheck="false" />
   <div id="setupError">Please enter a valid API key (starts with sk-ant-)</div>
   <button id="setupBtn">Start logging →</button>
 </div>
@@ -833,7 +833,8 @@
     'notes': 17                     // Q (shared)
   };
 
-  const JAN1_ROW = 3;
+  let loadSequence = 0;
+  let saving = false;
 
   // ── State ─────────────────────────────────────────────────────────────────
   let ANTHROPIC_KEY = '';
@@ -994,13 +995,6 @@
   }
 
   // ── Load today's existing data from Google Sheet ──────────────────────────
-  function todayRow() {
-    const today = new Date();
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const jan1 = new Date(2026, 0, 1);
-    const diff = Math.round((d - jan1) / 86400000);
-    return JAN1_ROW + diff;
-  }
 
   // Format a date as YYYY-MM-DD using LOCAL time (not UTC)
   function localDateStr(date) {
@@ -1012,21 +1006,22 @@
   }
 
   async function loadTodayData() {
-    const row = dateToRow(viewedDate);
+    const seq = ++loadSequence;
+    const requested = localDateStr(viewedDate);
     try {
       // Use GET with URL params to avoid CORS issues with Apps Script
-      const url = APPS_SCRIPT_URL + '?action=readRow&row=' + row + '&cols=11,12,14,15,17';
+      const url = APPS_SCRIPT_URL + '?action=readRow&date=' + localDateStr(viewedDate) + '&cols=11,12,14,15,17';
       const res = await fetch(url, {
         method: 'GET',
         redirect: 'follow'
       });
 
       const text = await res.text();
-      console.log('loadTodayData raw response:', text);
+      if (seq !== loadSequence || requested !== localDateStr(viewedDate)) return;
 
       const data = JSON.parse(text);
       if (!data.success) {
-        console.log('loadTodayData error:', data.message);
+        setStatus('Could not load this date. Check the sheet before saving.', true);
         return;
       }
 
@@ -1050,7 +1045,7 @@
         }
       }
     } catch (err) {
-      console.log('loadTodayData failed:', err);
+      if (seq === loadSequence) setStatus('Unable to load this date.', true);
     }
   }
 
@@ -1063,12 +1058,6 @@
   });
 
   // ── Date helpers ──────────────────────────────────────────────────────────
-  function dateToRow(date) {
-    const d    = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const jan1 = new Date(2026, 0, 1);
-    const diff = Math.round((d - jan1) / 86400000);
-    return JAN1_ROW + diff;
-  }
 
   function parseDate(dateStr) {
     const today = new Date();
@@ -1080,8 +1069,9 @@
     }
     const [y, m, day] = dateStr.split('-').map(Number);
     const parsed = new Date(y, m - 1, day);
-    // Sanity check: never allow future dates — fall back to today
-    return parsed > todayOnly ? todayOnly : parsed;
+    if (localDateStr(parsed) !== dateStr || parsed > todayOnly || dateStr < '2026-01-01')
+      throw Error('Invalid date');
+    return parsed;
   }
 
   function formatDateLabel(date) {
@@ -1095,6 +1085,12 @@
   // dateLabel is set by updateDayNav()
 
   // ── Display helpers ───────────────────────────────────────────────────────
+  function escapeText(value) {
+    const node = document.createElement('span');
+    node.textContent = String(value);
+    return node.innerHTML;
+  }
+
   function setStatus(msg, isError = false) {
     const el = document.getElementById('statusMsg');
     el.textContent = msg;
@@ -1112,7 +1108,7 @@
     const el = document.getElementById(`${cow}-${session}`);
     if (!el) return;
     el.classList.remove('empty');
-    el.innerHTML = `${kg}<span class="unit"> kg</span>`;
+    el.innerHTML = `${escapeText(kg)}<span class="unit"> kg</span>`;
   }
 
   function appendNoteDisplay(note) {
@@ -1258,21 +1254,20 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
 
       const date      = parseDate(parsed.date);
       const dateLabel = formatDateLabel(date);
-      const row       = dateToRow(date);
 
       if (parsed.type === 'milk') {
         const { cow, session, kg } = parsed;
         const col = COL[cow]?.[session];
         if (!col) { setStatus('Unknown cow or session.', true); return; }
-        pendingEntry = { type: 'milk', cow, session, kg, row, col, dateLabel, date };
+        pendingEntry = { type: 'milk', cow, session, kg, col, dateLabel, date };
         const cowLabel = cow === 'poppy' ? 'Poppy' : 'Aurora Rose';
         document.getElementById('confirmText').innerHTML =
           `Save <strong>${kg} kg</strong> for <strong>${cowLabel} ${session.toUpperCase()}</strong> — <strong>${dateLabel}</strong>?`;
 
       } else if (parsed.type === 'note') {
-        pendingEntry = { type: 'note', note: parsed.note, row, col: COL.notes, dateLabel, date };
+        pendingEntry = { type: 'note', note: parsed.note, col: COL.notes, dateLabel, date };
         document.getElementById('confirmText').innerHTML =
-          `Add note for <strong>${dateLabel}</strong>:<br><br><em>"${parsed.note}"</em>`;
+          `Add note for <strong>${dateLabel}</strong>:<br><br><em>"${escapeText(parsed.note)}"</em>`;
       }
 
       document.getElementById('confirmBox').classList.add('visible');
@@ -1362,7 +1357,6 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
         const [y, m, d] = editDateEl.value.split('-').map(Number);
         const editedDate = new Date(y, m - 1, d);
         pendingEntry.date = editedDate;
-        pendingEntry.row = dateToRow(editedDate);
         pendingEntry.dateLabel = formatDateLabel(editedDate);
       }
 
@@ -1382,20 +1376,29 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       form.classList.remove('visible');
     }
 
-    pendingEntry.type === 'milk' ? await saveMilk(pendingEntry) : await saveNote(pendingEntry);
+    if (saving || !pendingEntry) return;
+    saving = true;
+    try {
+      pendingEntry.requestId ||= crypto.randomUUID();
+      pendingEntry.type === 'milk' ? await saveMilk(pendingEntry) : await saveNote(pendingEntry);
+    } finally { saving = false; }
   });
 
   // ── Save milk ─────────────────────────────────────────────────────────────
-  async function saveMilk({ cow, session, kg, row, col, dateLabel }) {
+  async function saveMilk({ date, requestId, cow, session, kg, col, dateLabel }) {
     setStatus('Saving…');
     document.getElementById('confirmBox').classList.remove('visible');
     try {
-      await fetch(APPS_SCRIPT_URL, {
-        method: 'POST', mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'write', row, col, value: kg })
+      const response = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ date: localDateStr(date), requestId, action: 'write', col, value: kg })
       });
-      if (dateLabel === 'today') updateMilkCard(cow, session, kg);
+      const ack = await response.json();
+      if (!response.ok || ack.success !== true || ack.requestId !== requestId ||
+          ack.date !== localDateStr(date)) throw Error('Unconfirmed save');
+      ++loadSequence;
+      if (localDateStr(date) === localDateStr(viewedDate)) updateMilkCard(cow, session, kg);
       transcript.classList.remove('visible');
       if (editMode) {
         showSummary('milk', { cow, session, kg, dateLabel });
@@ -1406,21 +1409,25 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       pendingEntry = null;
       setStatus('');
     } catch (err) {
-      setStatus('Failed to save. Check your connection.', true);
+      setStatus('Save unconfirmed. Check the sheet before retrying.', true);
     }
   }
 
   // ── Save note (append) ────────────────────────────────────────────────────
-  async function saveNote({ note, row, col, dateLabel }) {
+  async function saveNote({ date, requestId, note, col, dateLabel }) {
     setStatus('Saving note…');
     document.getElementById('confirmBox').classList.remove('visible');
     try {
-      await fetch(APPS_SCRIPT_URL, {
-        method: 'POST', mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'append', row, col, value: note, separator: '; ' })
+      const response = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ date: localDateStr(date), requestId, action: 'append', col, value: note, separator: '; ' })
       });
-      if (dateLabel === 'today') appendNoteDisplay(note);
+      const ack = await response.json();
+      if (!response.ok || ack.success !== true || ack.requestId !== requestId ||
+          ack.date !== localDateStr(date)) throw Error('Unconfirmed save');
+      ++loadSequence;
+      if (localDateStr(date) === localDateStr(viewedDate)) appendNoteDisplay(note);
       transcript.classList.remove('visible');
       if (editMode) {
         showSummary('note', { note, dateLabel });
@@ -1431,7 +1438,7 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       pendingEntry = null;
       setStatus('');
     } catch (err) {
-      setStatus('Failed to save note. Check your connection.', true);
+      setStatus('Save unconfirmed. Check the sheet before retrying.', true);
     }
   }
   // ── Summary modal ────────────────────────────────────────────────────────────
@@ -1453,7 +1460,7 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       items.forEach(item => {
         const row = document.createElement('div');
         row.className = 'summary-row';
-        row.innerHTML = '<span class="summary-key">' + item.key + '</span><span class="summary-val">' + item.val + '</span>';
+        row.innerHTML = '<span class="summary-key">' + item.key + '</span><span class="summary-val">' + escapeText(item.val) + '</span>';
         rows.appendChild(row);
       });
     } else {
@@ -1465,7 +1472,7 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       items.forEach(item => {
         const row = document.createElement('div');
         row.className = 'summary-row';
-        row.innerHTML = '<span class="summary-key">' + item.key + '</span><span class="summary-val">' + item.val + '</span>';
+        row.innerHTML = '<span class="summary-key">' + item.key + '</span><span class="summary-val">' + escapeText(item.val) + '</span>';
         rows.appendChild(row);
       });
     }
@@ -1478,7 +1485,6 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
 
   // ── Card edit buttons ─────────────────────────────────────────────────────────
   function openCardEdit(target) {
-    const row       = dateToRow(viewedDate);
     const dateLabel = formatDateLabel(viewedDate);
     const date      = new Date(viewedDate);
 
@@ -1488,7 +1494,7 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       pendingEntry = {
         type: 'note',
         note: hasNote ? currentNote : '',
-        row, col: COL.notes, dateLabel, date
+        col: COL.notes, dateLabel, date
       };
       document.getElementById('confirmText').innerHTML =
         "Edit today's <strong>notes</strong>:";
@@ -1505,7 +1511,7 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
       const defaultKg = defaultSession === 'pm' ? existingPm : existingAm;
       pendingEntry = {
         type: 'milk', cow, session: defaultSession, kg: defaultKg,
-        row, col: COL[cow][defaultSession], dateLabel, date
+        col: COL[cow][defaultSession], dateLabel, date
       };
       document.getElementById('confirmText').innerHTML =
         "Edit today's milk for <strong>" + cowLabel + "</strong>:";
@@ -1569,8 +1575,8 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
     // Fetch all rows in a single call
     const labels  = [];
     const rowData = [];
-    const startRow = dateToRow(startDate);
-    const endRow   = dateToRow(endDate);
+    const startDateKey = localDateStr(startDate);
+    const endDateKey   = localDateStr(endDate);
 
     // Build date labels
     for (let i = 0; i < days; i++) {
@@ -1580,10 +1586,11 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
     }
 
     try {
-      const url = APPS_SCRIPT_URL + '?action=readRange&startRow=' + startRow + '&endRow=' + endRow + '&cols=11,12,14,15';
+      const url = APPS_SCRIPT_URL + '?action=readRange&startDateKey=' + startDateKey + '&endDateKey=' + endDateKey + '&cols=11,12,14,15';
       const res = await fetch(url, { method: 'GET', redirect: 'follow' });
       const data = await res.json();
-      const v = data.values || {};
+      if (!data.success) throw Error('Chart unavailable');
+      const v = data.values;
       const col11 = v[11] || [];
       const col12 = v[12] || [];
       const col14 = v[14] || [];
@@ -1598,9 +1605,8 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
         });
       }
     } catch(e) {
-      for (let i = 0; i < days; i++) {
-        rowData.push({ poppyAM: null, poppyPM: null, auroraAM: null, auroraPM: null });
-      }
+      document.getElementById('chartStatus').textContent = 'Unable to load this date range.';
+      return;
     }
 
     // Build datasets
@@ -1773,6 +1779,7 @@ Respond ONLY with a JSON object, no markdown, no explanation.`;
     </div>
   </div>
 
-  <div class="footer">App last edited: Aug 24, 2026 9:10AM · v1.0.47</div>
+  <div class="footer">App last edited: Dec 30, 2026 · v1.1.0</div>
 </body>
 </html>
+
