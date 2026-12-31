@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Milk Log</title>
+
+<!-- PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Milk Log">
+<meta name="theme-color" content="#4A5C3A">
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap');
+
+  :root {
+    --cream: #F7F3EC;
+    --bark: #3B2F1E;
+    --moss: #4A5C3A;
+    --moss-light: #6B7F5A;
+    --hay: #C8A84B;
+    --milk: #FFFFFF;
+    --error: #8B3A2A;
+    --fog: #B8B0A4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--cream);
+    color: var(--bark);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 20px 40px;
+  }
+
+  header {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 32px;
+  }
+
+  .header-left { display: flex; align-items: baseline; gap: 10px; }
+  header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; color: var(--bark); }
+  header .date { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--fog); letter-spacing: 0.5px; }
+
+  #helpBtn {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 2px solid var(--fog);
+    background: none;
+    color: var(--fog);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #helpBtn:active { border-color: var(--moss); color: var(--moss); }
+
+  /* ── Help modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(59,47,30,0.5);
+    display: flex; align-items: flex-end; justify-content: center;
+    z-index: 100;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-overlay.visible { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--cream);
+    border-radius: 24px 24px 0 0;
+    padding: 28px 24px 48px;
+    width: 100%;
+    max-width: 480px;
+    max-height: 80vh;
+    overflow-y: auto;
+    transform: translateY(40px);
+    transition: transform 0.2s;
+  }
+  .modal-overlay.visible .modal { transform: translateY(0); }
+
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .modal-header h2 { font-size: 17px; font-weight: 700; color: var(--bark); }
+
+  #closeHelp {
+    background: none; border: none; font-size: 22px; cursor: pointer;
+    color: var(--fog); line-height: 1;
+  }
+
+  .help-section { margin-bottom: 20px; }
+  .help-section h3 {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 1.2px; color: var(--moss); margin-bottom: 10px;
+  }
+
+  .help-example {
+    background: var(--milk);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--bark);
+    margin-bottom: 6px;
+    line-height: 1.4;
+  }
+
+  /* ── Day navigation ── */
+  .day-nav {
+    width: 100%;
+    max-width: 420px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+    gap: 8px;
+  }
+  .day-nav.visible { display: flex; }
+
+  .day-nav-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+  }
+
+  .day-nav-btn {
+    background: none;
+    border: 1.5px solid var(--fog);
+    border-radius: 10px;
+    width: 38px;
+    height: 38px;
+    font-size: 18px;
+    color: var(--bark);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    flex-shrink: 0;
+  }
+  .day-nav-btn:active { border-color: var(--moss); color: var(--moss); }
+  .day-nav-btn:disabled { opacity: 0.3; cursor: default; }
+
+  .today-btn {
+    background: none;
+    border: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--moss);
+    cursor: pointer;
+    padding: 2px 8px;
+    border-radius: 6px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .today-btn:active { background: var(--cream); }
+  .today-btn.hidden { visibility: hidden; }
+
+  /* ── Setup screen ── */
+  #setupScreen {
+    width: 100%;
+    max-width: 420px;
+    background: var(--milk);
+    border-radius: 16px;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  #setupScreen h2 { font-size: 16px; font-weight: 700; color: var(--bark); }
+  #setupScreen p  { font-size: 13px; color: var(--fog); line-height: 1.5; }
+
+  #keyInput {
+    width: 100%;
+    padding: 14px;
+    border: 1.5px solid #E0D8CE;
+    border-radius: 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--bark);
+    background: var(--cream);
+    outline: none;
+  }
+  #keyInput:focus { border-color: var(--moss); }
+
+  #setupBtn {
+    width: 100%;
+    padding: 16px;
+    background: var(--moss);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  #setupError { font-size: 13px; color: var(--error); display: none; }
+
+  /* ── Main app ── */
+  #mainApp { display: none; width: 100%; max-width: 420px; flex-direction: column; align-items: center; }
+  #mainApp.visible { display: flex; }
+
+  .cows { width: 100%; display: flex; flex-direction: column; gap: 16px; margin-bottom: 36px; }
+
+  .cow-card {
+    background: var(--milk);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 4px rgba(59,47,30,0.08);
+    position: relative;
+  }
+
+  .card-header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 14px;
+  }
+  .cow-name { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; color: var(--moss); margin-bottom: 0; }
+  .notes-label { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; color: var(--moss); margin-bottom: 0; }
+
+  .sessions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .session { display: flex; flex-direction: column; gap: 4px; }
+  .session-label { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--fog); letter-spacing: 0.5px; }
+  .session-value { font-family: 'DM Mono', monospace; font-size: 28px; font-weight: 500; color: var(--bark); line-height: 1; }
+  .session-value.empty { color: #D8D0C8; }
+  .session-value span.unit { font-size: 13px; color: var(--fog); margin-left: 2px; }
+
+  /* Shared notes card */
+  .notes-card {
+    background: var(--milk);
+    border-radius: 16px;
+    padding: 16px 20px;
+    box-shadow: 0 1px 4px rgba(59,47,30,0.08);
+    width: 100%;
+    margin-bottom: 36px;
+    position: relative;
+  }
+  #daily-notes { font-size: 13px; color: var(--bark); line-height: 1.5; font-style: italic; min-height: 18px; }
+  #daily-notes.empty { color: var(--fog); font-style: normal; }
+
+  .voice-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+  #voiceBtn {
+    width: 100%;
+    padding: 22px;
+    background: var(--moss);
+    color: #fff;
+    border: none;
+    border-radius: 18px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    transition: background 0.15s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  #voiceBtn:active { transform: scale(0.97); }
+  #voiceBtn.listening { background: var(--error); }
+  #voiceBtn.listening .btn-icon { animation: pulse 1s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  .btn-icon { font-size: 22px; }
+
+  #transcript {
+    width: 100%;
+    min-height: 48px;
+    background: var(--milk);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    color: var(--bark);
+    line-height: 1.5;
+    display: none;
+  }
+  #transcript.visible { display: block; }
+
+  #statusMsg { font-size: 13px; color: var(--moss-light); text-align: center; min-height: 20px; font-weight: 500; }
+  #statusMsg.error { color: var(--error); }
+
+  .confirm-box {
+    width: 100%;
+    background: var(--milk);
+    border-radius: 16px;
+    padding: 18px 20px;
+    border: 2px solid var(--hay);
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .confirm-box.visible { display: flex; }
+  .confirm-text { font-size: 15px; line-height: 1.5; color: var(--bark); }
+  .confirm-text strong { color: var(--moss); }
+  .confirm-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  .btn-confirm {
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .btn-yes { background: var(--moss); color: #fff; }
+  .btn-no  { background: var(--cream); color: var(--bark); }
+
+  .sheet-link {
+    font-size: 13px;
+    color: var(--moss);
+    text-decoration: none;
+    font-weight: 600;
+    text-align: center;
+    padding: 4px 0;
+  }
+  .sheet-link:active { opacity: 0.7; }
+
+  .edit-form {
+    width: 100%;
+    background: var(--cream);
+    border-radius: 10px;
+    padding: 14px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .edit-form.visible { display: flex; }
+
+  .edit-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .edit-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--fog);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .edit-input, .edit-select, textarea.edit-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid #E0D8CE;
+    border-radius: 8px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    color: var(--bark);
+    background: var(--milk);
+    outline: none;
+  }
+  .edit-input:focus, .edit-select:focus { border-color: var(--moss); }
+
+  .confirm-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .btn-edit { background: #EDE8E0; color: var(--bark); }
+
+  .footer {
+    margin-top: 32px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--fog);
+    text-align: center;
+  }
+
+  .edit-date {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .edit-date input[type="date"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid #E0D8CE;
+    border-radius: 8px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    color: var(--bark);
+    background: var(--milk);
+    outline: none;
+  }
+
+  .edit-date input[type="date"]:focus { border-color: var(--moss); }
+
+  /* ── Daily quote modal ── */
+  .quote-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(59,47,30,0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    padding: 32px 24px;
+    box-sizing: border-box;
+  }
+  .quote-overlay.visible { display: flex; }
+
+  .quote-card {
+    background: var(--milk);
+    border-radius: 24px;
+    padding: 36px 28px 28px;
+    width: 100%;
+    max-width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    text-align: center;
+    box-shadow: 0 8px 40px rgba(59,47,30,0.3);
+    border-top: 5px solid var(--hay);
+  }
+
+  .quote-text {
+    font-size: 18px;
+    font-style: italic;
+    line-height: 1.6;
+    color: var(--bark);
+    font-family: Georgia, serif;
+  }
+
+  .quote-text::before { content: '\201C'; }
+  .quote-text::after  { content: '\201D'; }
+
+  .quote-attribution {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fog);
+    letter-spacing: 0.5px;
+  }
+
+  .quote-btn {
+    width: 100%;
+    padding: 16px;
+    background: var(--moss);
+    color: #fff;
+    border: none;
+    border-radius: 14px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    margin-top: 4px;
+  }
+  .quote-btn:active { opacity: 0.85; }
+
+  /* ── Chart icon button ── */
+  .chart-icon-btn {
+    background: none;
+    border: none;
+    font-size: 18px;
+    cursor: pointer;
+    padding: 2px;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1;
+  }
+
+  /* ── Chart modal ── */
+  .chart-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(59,47,30,0.6);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    z-index: 9998;
+    padding: 16px;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+  .chart-overlay.visible { display: flex; }
+
+  .chart-modal {
+    background: var(--cream);
+    border-radius: 20px;
+    padding: 24px 20px;
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: auto;
+  }
+
+  .chart-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .chart-modal-header h2 { font-size: 17px; font-weight: 700; color: var(--bark); }
+  .chart-modal-header button {
+    background: none; border: none;
+    font-size: 24px; cursor: pointer; color: var(--fog); line-height: 1;
+  }
+
+  .chart-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--moss);
+    margin-top: 4px;
+  }
+
+  .chart-checkboxes {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .chart-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--bark);
+    cursor: pointer;
+  }
+
+  .chart-check input[type="checkbox"] {
+    width: 16px; height: 16px;
+    accent-color: var(--moss);
+  }
+
+  .chart-select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid #E0D8CE;
+    border-radius: 10px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    color: var(--bark);
+    background: var(--milk);
+    outline: none;
+  }
+
+  .chart-btn {
+    width: 100%;
+    padding: 16px;
+    background: var(--moss);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chart-btn:active { opacity: 0.85; }
+
+  #chartStatus {
+    font-size: 13px;
+    color: var(--moss-light);
+    text-align: center;
+    min-height: 18px;
+  }
+
+  .chart-wrap {
+    width: 100%;
+    display: none;
+    background: var(--milk);
+    border-radius: 12px;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+  .chart-wrap.visible { display: block; }
+
+  /* ── Summary modal overlay ── */
+  .summary-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(59,47,30,0.6);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  .summary-overlay.visible { display: flex; }
+
+  .summary-card {
+    background: var(--milk);
+    border-radius: 20px;
+    padding: 28px 24px;
+    width: 100%;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 32px rgba(59,47,30,0.25);
+    border-top: 4px solid var(--moss);
+  }
+
+  .summary-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--moss);
+  }
+
+  .summary-rows { display: flex; flex-direction: column; gap: 8px; }
+
+  .summary-row {
+    display: flex;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .summary-key {
+    font-weight: 700;
+    color: var(--bark);
+    min-width: 70px;
+  }
+
+  .summary-val { color: var(--bark); }
+
+  .btn-dismiss {
+    width: 100%;
+    padding: 14px;
+    background: var(--moss);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .change-key {
+    font-size: 12px; color: var(--fog);
+    background: none; border: none;
+    cursor: pointer; text-decoration: underline;
+    margin-top: 8px;
+  }
+
+  .toast {
+    position: fixed; bottom: 32px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--bark); color: #fff;
+    padding: 12px 24px; border-radius: 100px;
+    font-size: 14px; font-weight: 600;
+    transition: transform 0.3s ease;
+    pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>🐄 Milk Log</h1>
+  </div>
+  <button id="helpBtn">?</button>
+</header>
+<div class="day-nav" id="dayNav">
+  <button class="day-nav-btn" id="btnPrevDay">&#8592;</button>
+  <div class="day-nav-center">
+    <span class="date" id="dateLabel"></span>
+    <button class="today-btn" id="btnToday">Today</button>
+    <button class="chart-icon-btn" id="btnOpenChart" onclick="openChart()" title="View chart">📈</button>
+  </div>
+  <button class="day-nav-btn" id="btnNextDay">&#8594;</button>
+</div>
+
+<!-- Help modal -->
+<div class="modal-overlay" id="helpOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Voice command examples</h2>
+      <button id="closeHelp">×</button>
+    </div>
+
+    <div class="help-section">
+      <h3>🥛 Milk — today</h3>
+      <div class="help-example">"Poppy morning milk was 10 kg"</div>
+      <div class="help-example">"Aurora milked 12.4 kilograms this afternoon"</div>
+      <div class="help-example">"Poppy PM was 8.5 kg"</div>
+    </div>
+
+    <div class="help-section">
+      <h3>🥛 Milk — other dates</h3>
+      <div class="help-example">"Poppy milked 10.2 kg yesterday morning"</div>
+      <div class="help-example">"Aurora morning milk was 9 kg June 10"</div>
+      <div class="help-example">"Poppy PM 7.8 kg yesterday"</div>
+    </div>
+
+    <div class="help-section">
+      <h3>📋 Notes</h3>
+      <div class="help-example">"Add a note that Poppy was feeling under the weather today"</div>
+      <div class="help-example">"Note that Aurora's milk production seems low this morning"</div>
+      <div class="help-example">"Add a note that both cows were given their monthly minerals"</div>
+      <div class="help-example">"Note that Aurora was limping slightly yesterday"</div>
+    </div>
+
+    <div class="help-section">
+      <h3>💡 Tips</h3>
+      <div class="help-example">You can say "kilograms", "kilos", or "kg" — all work.</div>
+      <div class="help-example">Always confirm before saving — tap "Try again" if anything looks wrong.</div>
+      <div class="help-example">Multiple notes in one day are separated by semicolons automatically.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Setup screen -->
+<div id="setupScreen">
+  <h2>Enter your API key</h2>
+  <p>Speech parsing uses your Anthropic key. Manual entry works without it.</p>
+  <input id="keyInput" type="password" placeholder="Enter API key" autocomplete="off" autocorrect="off" spellcheck="false" />
+  <div id="setupError">Please enter a valid API key (starts with sk-ant-)</div>
+  <button id="setupBtn">Enable speech</button>
+  <button onclick="showMainApp()">Continue with manual entry</button>
+</div>
+
+<!-- Main app -->
+<div id="mainApp">
+  <div class="cows">
+    <div class="cow-card">
+      <div class="card-header">
+        <div class="cow-name">Poppy</div>
+        <button class="card-edit-btn" onclick="openCardEdit('poppy')" title="Edit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" style="display:inline-block;vertical-align:middle"><path d="M16.5 3.5L20.5 7.5L8 20L4 20L4 16L16.5 3.5Z" fill="#E8A020" stroke="#C47800" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6L18 10" stroke="#C47800" stroke-width="1.2" stroke-linecap="round"/><path d="M4 16L8 20L4 20Z" fill="#E0E0E0"/></svg></button>
+      </div>
+      <div class="sessions">
+        <div class="session">
+          <div class="session-label">AM</div>
+          <div class="session-value empty" id="poppy-am">—<span class="unit"></span></div>
+        </div>
+        <div class="session">
+          <div class="session-label">PM</div>
+          <div class="session-value empty" id="poppy-pm">—<span class="unit"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cow-card">
+      <div class="card-header">
+        <div class="cow-name">Aurora Rose</div>
+        <button class="card-edit-btn" onclick="openCardEdit('aurora')" title="Edit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" style="display:inline-block;vertical-align:middle"><path d="M16.5 3.5L20.5 7.5L8 20L4 20L4 16L16.5 3.5Z" fill="#E8A020" stroke="#C47800" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6L18 10" stroke="#C47800" stroke-width="1.2" stroke-linecap="round"/><path d="M4 16L8 20L4 20Z" fill="#E0E0E0"/></svg></button>
+      </div>
+      <div class="sessions">
+        <div class="session">
+          <div class="session-label">AM</div>
+          <div class="session-value empty" id="aurora-am">—<span class="unit"></span></div>
+        </div>
+        <div class="session">
+          <div class="session-label">PM</div>
+          <div class="session-value empty" id="aurora-pm">—<span class="unit"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes-card">
+    <div class="card-header">
+      <div class="notes-label">Today's Notes</div>
+      <button class="card-edit-btn" onclick="openCardEdit('notes')" title="Edit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" style="display:inline-block;vertical-align:middle"><path d="M16.5 3.5L20.5 7.5L8 20L4 20L4 16L16.5 3.5Z" fill="#E8A020" stroke="#C47800" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6L18 10" stroke="#C47800" stroke-width="1.2" stroke-linecap="round"/><path d="M4 16L8 20L4 20Z" fill="#E0E0E0"/></svg></button>
+    </div>
+    <div id="daily-notes" class="empty">No notes yet</div>
+  </div>
+
+  <div class="voice-wrap">
+    <button id="voiceBtn">
+      <span class="btn-icon">🎙️</span>
+      <span id="btnLabel">Record info</span>
+    </button>
+    <div id="transcript"></div>
+    <details style="width:95%;margin:auto;padding:12px"><summary>Type or use keyboard dictation</summary>
+    <input id="dictated" placeholder="Poppy morning 2 kg" style="font-size:16px;padding:10px;width:100%">
+    <button style="min-height:44px" onclick="if(!ANTHROPIC_KEY)document.getElementById('changeKeyBtn').click();else if(document.getElementById('dictated').value.trim())parseWithClaude(document.getElementById('dictated').value.trim())">Review entry</button></details>
+    <div id="statusMsg"></div>
+    <div class="confirm-box" id="confirmBox">
+      <div class="confirm-text" id="confirmText"></div>
+      <div class="edit-form" id="editForm"></div>
+      <div class="confirm-actions">
+        <button class="btn-confirm btn-edit" id="btnEdit">Edit</button>
+        <button class="btn-confirm btn-no" id="btnNo">Cancel</button>
+        <button class="btn-confirm btn-yes" id="btnYes">Save ✓</button>
+      </div>
+    </div>
+    <a href="__SHEET__" target="_blank" class="sheet-link">Open Google Sheet ↗</a>
+    <button class="change-key" id="changeKeyBtn">Speech API key</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── Config ────────────────────────────────────────────────────────────────
+  const APPS_SCRIPT_URL = 'https://logger.invalid/';
+  async function sheetFetch(url,opt={}) {
+    const params = opt.body ? JSON.parse(opt.body) : Object.fromEntries(new URL(url).searchParams);
+    const data = await new Promise((ok,fail)=>google.script.run.withSuccessHandler(ok).withFailureHandler(fail).milkRequest(params));
+    return {ok: data.success === true, text:async()=>JSON.stringify(data),json:async()=>data};
+  }
+  const storage = {
+    getItem(k){try{return localStorage.getItem(k)}catch{return null}},
+    setItem(k,v){try{localStorage.setItem(k,v)}catch{}},
+    removeItem(k){try{localStorage.removeItem(k)}catch{}}
+  };
+  const ANTHROPIC_URL   = 'https://api.anthropic.com/v1/messages';
+
+  const COL = {
+    'poppy':  { am: 11, pm: 12 },  // K, L
+    'aurora': { am: 14, pm: 15 },  // N, O
+    'notes': 17                     // Q (shared)
+  };
+
+  let loadSequence = 0;
+  let saving = false;
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  let ANTHROPIC_KEY = '';
+  let pendingEntry  = null;
+  let editMode      = false; // true when user tapped Edit before saving
+  let viewedDate    = new Date(); // the date currently being viewed
+
+  // ── Help modal ────────────────────────────────────────────────────────────
+  const helpOverlay = document.getElementById('helpOverlay');
+  document.getElementById('helpBtn').addEventListener('click', () => helpOverlay.classList.add('visible'));
+  document.getElementById('closeHelp').addEventListener('click', () => helpOverlay.classList.remove('visible'));
+  helpOverlay.addEventListener('click', e => { if (e.target === helpOverlay) helpOverlay.classList.remove('visible'); });
+
+  // ── API key: load from localStorage ──────────────────────────────────────
+  const setupScreen = document.getElementById('setupScreen');
+  const mainApp     = document.getElementById('mainApp');
+  const keyInput    = document.getElementById('keyInput');
+  const setupBtn    = document.getElementById('setupBtn');
+  const setupError  = document.getElementById('setupError');
+
+  const savedKey = storage.getItem('milk_logger_api_key');
+  if (savedKey && savedKey.startsWith('sk-ant-')) {
+    ANTHROPIC_KEY = savedKey;
+  }
+
+  setupBtn.addEventListener('click', activateKey);
+  keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') activateKey(); });
+
+  function activateKey() {
+    const val = keyInput.value.trim();
+    if (!val.startsWith('sk-ant-')) { setupError.style.display = 'block'; return; }
+    ANTHROPIC_KEY = val;
+    storage.setItem('milk_logger_api_key', val);
+    setupError.style.display = 'none';
+    showMainApp();
+  }
+
+  // ── Day navigation helpers ────────────────────────────────────────────────
+  function isToday(date) {
+    const t = new Date();
+    return date.getFullYear() === t.getFullYear() &&
+           date.getMonth()    === t.getMonth() &&
+           date.getDate()     === t.getDate();
+  }
+
+  function dateToLocal(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  function updateDayNav() {
+    const today = isToday(viewedDate);
+    document.getElementById('dateLabel').textContent =
+      viewedDate.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', year:'numeric' });
+    document.getElementById('btnNextDay').disabled = today;
+    document.getElementById('btnToday').classList.toggle('hidden', today);
+    // Show/hide Record info button
+    document.getElementById('voiceBtn').style.display = today ? '' : 'none';
+  }
+
+  function loadDateData(date) {
+    // Reset all cards to empty
+    ['poppy-am','poppy-pm','aurora-am','aurora-pm'].forEach(id => {
+      const el = document.getElementById(id);
+      el.classList.add('empty');
+      el.innerHTML = '—<span class="unit"></span>';
+    });
+    const notesEl = document.getElementById('daily-notes');
+    notesEl.classList.add('empty');
+    notesEl.textContent = 'No notes yet';
+
+    viewedDate = dateToLocal(date);
+    updateDayNav();
+    loadTodayData();
+  }
+
+  document.getElementById('btnPrevDay').addEventListener('click', () => {
+    const d = new Date(viewedDate);
+    d.setDate(d.getDate() - 1);
+    loadDateData(d);
+  });
+
+  document.getElementById('btnNextDay').addEventListener('click', () => {
+    if (isToday(viewedDate)) return;
+    const d = new Date(viewedDate);
+    d.setDate(d.getDate() + 1);
+    loadDateData(d);
+  });
+
+  document.getElementById('btnToday').addEventListener('click', () => {
+    loadDateData(new Date());
+  });
+
+  // ── Daily quotes ─────────────────────────────────────────────────────────────
+  var QUOTES = [
+    { text: "The farm is a peculiar problem of our time, one that we can solve only by restoring culture to agriculture.", author: "Wendell Berry" },
+    { text: "To forget how to dig the earth and tend the soil is to forget ourselves.", author: "Mahatma Gandhi" },
+    { text: "The ultimate goal of farming is not the growing of crops, but the cultivation and perfection of human beings.", author: "Masanobu Fukuoka" },
+    { text: "Life on a farm is a school of patience; you can't hurry the crops or make an ox in two days.", author: "Henri Alain" },
+    { text: "Agriculture is the most healthful, most useful, and most noble employment of man.", author: "George Washington" },
+    { text: "The care of the Earth is our most ancient and most worthy, and after all our most pleasing responsibility.", author: "Wendell Berry" },
+    { text: "Farming looks mighty easy when your plow is a pencil and you're a thousand miles from the corn field.", author: "Dwight D. Eisenhower" },
+    { text: "The first supermarket supposedly appeared on the American landscape in 1946. That is not very long ago. Until then, where was all the food? Dear folks, the food was in homes, gardens, local fields, and forests.", author: "Joel Salatin" },
+    { text: "In every walk with nature, one receives far more than he seeks.", author: "John Muir" },
+    { text: "Those who labor in the earth are the chosen people of God.", author: "Thomas Jefferson" },
+    { text: "A nation that destroys its soils destroys itself.", author: "Franklin D. Roosevelt" },
+    { text: "The love of gardening is a seed once sown that never dies.", author: "Gertrude Jekyll" },
+    { text: "Self-sufficiency is not the goal; sufficiency is.", author: "Wendell Berry" },
+    { text: "The most important thing about a farm is to keep it working.", author: "Anonymous" },
+    { text: "We do not inherit the earth from our ancestors, we borrow it from our children.", author: "Native American Proverb" },
+    { text: "It is not so much for its beauty that the forest makes a claim upon men's hearts, as for that subtle something, that quality of air, that emanation from old trees, that so wonderfully changes and renews a weary spirit.", author: "Robert Louis Stevenson" },
+    { text: "Old MacDonald had a farm — and it was a damned good farm.", author: "Anonymous" },
+    { text: "The ox is slow, but the earth is patient.", author: "Traditional Proverb" },
+    { text: "The dairy cow is a miracle of nature — converting grass into one of the most nutritious foods on earth.", author: "Anonymous" },
+    { text: "There is no other door to knowledge than the door nature opens; and there is no truth except the truths we discover in nature.", author: "Luther Burbank" },
+    { text: "I go to nature to be soothed and healed, and to have my senses put in order.", author: "John Burroughs" },
+    { text: "The job of the farmer is not just to grow food, but to grow soil.", author: "Anonymous" },
+    { text: "A good farmer is nothing more nor less than a handy man with a sense of humus.", author: "E.B. White" },
+    { text: "If you want to be happy for a year, plant a garden. If you want to be happy for life, plant a tree.", author: "English Proverb" },
+    { text: "The best fertilizer is the farmer's shadow.", author: "Traditional Proverb" },
+    { text: "Cows are amongst the gentlest of breathing creatures; none show more passionate tenderness to their young when deprived of them.", author: "Thomas de Quincey" },
+    { text: "Every day is a new beginning on the farm.", author: "Anonymous" },
+    { text: "Farming is a profession of hope.", author: "Brian Brett" },
+    { text: "There is something about the outside of a cow that is good for the inside of a person.", author: "Anonymous" },
+    { text: "Good farmers, who take seriously their duties as stewards of Creation, contribute to the welfare of society.", author: "Wendell Berry" },
+  ];
+
+  function showDailyQuote() {
+    try {
+      if (!QUOTES || !QUOTES.length) return; // safety check
+      const todayKey = 'quote_shown_' + localDateStr(new Date());
+      if (storage.getItem(todayKey)) return; // already shown today
+
+      const quote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+      document.getElementById('quoteText').textContent = quote.text;
+      document.getElementById('quoteAttribution').textContent = '— ' + quote.author;
+      document.getElementById('quoteOverlay').classList.add('visible');
+    } catch(e) {
+      console.log('Quote error:', e);
+    }
+  }
+
+  function dismissQuote() {
+    document.getElementById('quoteOverlay').classList.remove('visible');
+    const todayKey = 'quote_shown_' + localDateStr(new Date());
+    storage.setItem(todayKey, '1');
+  }
+
+
+  function showMainApp() {
+    setupScreen.style.display = 'none';
+    mainApp.classList.add('visible');
+    document.getElementById('dayNav').classList.add('visible');
+    viewedDate = dateToLocal(new Date());
+    updateDayNav();
+    loadTodayData();
+    setTimeout(showDailyQuote, 500);
+  }
+
+  // ── Load today's existing data from Google Sheet ──────────────────────────
+
+  // Format a date as YYYY-MM-DD using LOCAL time (not UTC)
+  function localDateStr(date) {
+    const d = date || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  async function loadTodayData() {
+    const seq = ++loadSequence;
+    const requested = localDateStr(viewedDate);
+    try {
+      // Use GET with URL params to avoid CORS issues with Apps Script
+      const url = APPS_SCRIPT_URL + '?action=readRow&date=' + localDateStr(viewedDate) + '&cols=11,12,14,15,17';
+      const res = await sheetFetch(url, {
+        method: 'GET',
+        redirect: 'follow'
+      });
+
+      const text = await res.text();
+      if (seq !== loadSequence || requested !== localDateStr(viewedDate)) return;
+
+      const data = JSON.parse(text);
+      if (!data.success) {
+        setStatus('Could not load this date. Check the sheet before saving.', true);
+        return;
+      }
+
+      const map = {
+        11: { type: 'milk', cow: 'poppy',  session: 'am' },
+        12: { type: 'milk', cow: 'poppy',  session: 'pm' },
+        14: { type: 'milk', cow: 'aurora', session: 'am' },
+        15: { type: 'milk', cow: 'aurora', session: 'pm' },
+        17: { type: 'notes' },
+      };
+
+      for (const [col, info] of Object.entries(map)) {
+        const value = data.values[col];
+        if (value === null || value === undefined || value === '' || value === 0) continue;
+        if (info.type === 'milk') {
+          updateMilkCard(info.cow, info.session, value);
+        } else {
+          const notesEl = document.getElementById('daily-notes');
+          notesEl.classList.remove('empty');
+          notesEl.textContent = value.toString().replace(/;\s*$/, '').trim();
+        }
+      }
+    } catch (err) {
+      if (seq === loadSequence) setStatus('Unable to load this date.', true);
+    }
+  }
+
+  document.getElementById('changeKeyBtn').addEventListener('click', () => {
+    ANTHROPIC_KEY = '';
+    storage.removeItem('milk_logger_api_key');
+    keyInput.value = '';
+    mainApp.classList.remove('visible');
+    setupScreen.style.display = 'flex';
+  });
+
+  // ── Date helpers ──────────────────────────────────────────────────────────
+
+  function parseDate(dateStr) {
+    const today = new Date();
+    const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    if (!dateStr || dateStr === 'today') return todayOnly;
+    if (dateStr === 'yesterday') {
+      const d = new Date(todayOnly); d.setDate(d.getDate() - 1); return d;
+    }
+    const [y, m, day] = dateStr.split('-').map(Number);
+    const parsed = new Date(y, m - 1, day);
+    if (localDateStr(parsed) !== dateStr || parsed > todayOnly || dateStr < '2026-01-01')
+      throw Error('Invalid date');
+    return parsed;
+  }
+
+  function formatDateLabel(date) {
+    const today     = new Date();
+    const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
+    if (date.toDateString() === today.toDateString())     return 'today';
+    if (date.toDateString() === yesterday.toDateString()) return 'yesterday';
+    return date.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year:'numeric' });
+  }
+
+  // dateLabel is set by updateDayNav()
+
+  // ── Display helpers ───────────────────────────────────────────────────────
+  function escapeText(value) {
+    const node = document.createElement('span');
+    node.textContent = String(value);
+    return node.innerHTML;
+  }
+
+  function setStatus(msg, isError = false) {
+    const el = document.getElementById('statusMsg');
+    el.textContent = msg;
+    el.className = isError ? 'error' : '';
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function updateMilkCard(cow, session, kg) {
+    const el = document.getElementById(`${cow}-${session}`);
+    if (!el) return;
+    el.classList.remove('empty');
+    el.innerHTML = `${escapeText(kg)}<span class="unit"> kg</span>`;
+  }
+
+  function appendNoteDisplay(note) {
+    const el = document.getElementById('daily-notes');
+    if (el.classList.contains('empty')) {
+      el.classList.remove('empty');
+      el.textContent = note;
+    } else {
+      el.textContent += '; ' + note;
+    }
+  }
+
+  // ── Voice recording ───────────────────────────────────────────────────────
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = 'en-CA';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+  }
+
+  const voiceBtn   = document.getElementById('voiceBtn');
+  const btnLabel   = document.getElementById('btnLabel');
+  const transcript = document.getElementById('transcript');
+
+  voiceBtn.addEventListener('click', () => {
+    if (!ANTHROPIC_KEY) { document.getElementById('changeKeyBtn').click();return; }
+    if (!recognition) { setStatus('Speech recognition not supported on this browser.', true); return; }
+    if (voiceBtn.classList.contains('listening')) { recognition.stop(); return; }
+    hideConfirm();
+    transcript.textContent = '';
+    transcript.classList.remove('visible');
+    setStatus('');
+    try { recognition.start(); } catch { setStatus('Use keyboard dictation below.', true); }
+  });
+
+  recognition && (recognition.onstart = () => {
+    voiceBtn.classList.add('listening');
+    btnLabel.textContent = 'Listening… tap to stop';
+  });
+
+  recognition && (recognition.onresult = async (e) => {
+    const text = e.results[0][0].transcript;
+    transcript.textContent = `"${text}"`;
+    transcript.classList.add('visible');
+    await parseWithClaude(text);
+  });
+
+  recognition && (recognition.onend = () => {
+    voiceBtn.classList.remove('listening');
+    btnLabel.textContent = 'Record info';
+  });
+
+  recognition && (recognition.onerror = (e) => {
+    voiceBtn.classList.remove('listening');
+    btnLabel.textContent = 'Record info';
+    setStatus('Microphone error: ' + e.error, true);
+  });
+
+  // ── Claude parsing ────────────────────────────────────────────────────────
+  async function parseWithClaude(text) {
+    setStatus('Parsing…');
+
+    const todayStr    = localDateStr(new Date());
+    const currentYear = new Date().getFullYear();
+
+    const systemPrompt = `You extract farm diary entries from spoken phrases. Today is ${todayStr}.
+The farm has two cows: Poppy and Aurora Rose (also called Aurora).
+Sessions are AM (morning) or PM (afternoon/evening).
+Weight is in kilograms (kg).
+
+There are two types of entries:
+
+1. MILK entry — someone reporting how much milk was collected.
+Respond with:
+{"type":"milk","cow":"poppy" or "aurora","session":"am" or "pm","kg":number,"date":"today" or "yesterday" or "YYYY-MM-DD"}
+
+2. NOTE entry — a general farm observation or note (may or may not mention a specific cow).
+Respond with:
+{"type":"note","note":"the note text cleaned up","date":"today" or "yesterday" or "YYYY-MM-DD"}
+
+Rules:
+- Assume AM if morning context, PM if afternoon/evening context. If truly ambiguous, default to AM.
+- For dates: the date refers to when the entry is being RECORDED, not when events described in the note will happen or are happening. Always default to "today" unless the speaker explicitly says "yesterday" or names a specific past date. Words like "tonight", "overnight", "this morning", "later", or descriptions of future actions NEVER change the date — they are part of the note content only. Never return a future date.
+- For notes, clean up naturally — remove filler phrases like "add a note that", "note that", "please note" — keep the meaningful content. Preserve any cow names mentioned in the note text itself.
+- If nothing useful can be extracted, respond: {"error":"brief reason"}
+
+Farm/veterinary glossary — these are real terms used on this farm. Preserve them exactly and correct common speech-to-text mishearings:
+- "Domcol" (teat dip product; may be heard as "dom call", "dom col", "dom coal")
+- "Metacam" (pain medication; may be heard as "meta cam", "meta come", "meta com")
+- "Spectramast" (antibiotic; may be heard as "spectra mast", "spectra must", "spectra mass")
+- "mL" (millilitres; may be heard as "mills", "mils", "mil"). When a number is followed by "mills", "mils", or "mil", convert to "mL" e.g. "10 mills" → "10 mL".
+- "BOSS" (topical fly deterrent treatment; always written in all caps). If the word "boss" appears in a note context, render it as "BOSS".
+- "diarrhea" — always use the American spelling "diarrhea", never the British/Canadian spelling "diarrhoea".
+When any of these appear in mangled form in the transcript, correct them to the proper spelling in the note output.
+
+Respond ONLY with a JSON object, no markdown, no explanation.`;
+
+    try {
+      const res = await fetch(ANTHROPIC_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': ANTHROPIC_KEY,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 150,
+          system: systemPrompt,
+          messages: [{ role: 'user', content: text }]
+        })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setStatus('API error ' + res.status + ': ' + (data.error?.message || 'check your key'), true);
+        return;
+      }
+
+      const raw = data.content?.[0]?.text?.trim() || '';
+      // Extract JSON object robustly in case Claude wraps it in extra text or markdown
+      // Extract first valid JSON object from response
+      let parsed;
+      try {
+        const jsonMatch = raw.match(/\{[^{}]*\}/);
+        if (!jsonMatch) throw new Error('No JSON found');
+        parsed = JSON.parse(jsonMatch[0]);
+      } catch(jsonErr) {
+        // Try full response as fallback
+        try {
+          parsed = JSON.parse(raw);
+        } catch(e) {
+          setStatus('Could not understand response. Please try again.', true);
+          return;
+        }
+      }
+
+      if (parsed.error) { setStatus('Couldn\'t understand: ' + parsed.error, true); return; }
+
+      const date      = parseDate(parsed.date);
+      const dateLabel = formatDateLabel(date);
+
+      if (parsed.type === 'milk') {
+        const { cow, session, kg } = parsed;
+        if (!Number.isFinite(kg) || kg <= 0 || !['poppy','aurora'].includes(cow) || !['am','pm'].includes(session)) throw Error('Invalid milk entry');
+        const col = COL[cow]?.[session];
+        if (!col) { setStatus('Unknown cow or session.', true); return; }
+        pendingEntry = { type: 'milk', cow, session, kg, col, dateLabel, date };
+        const cowLabel = cow === 'poppy' ? 'Poppy' : 'Aurora Rose';
+        document.getElementById('confirmText').innerHTML =
+          `Save <strong>${kg} kg</strong> for <strong>${cowLabel} ${session.toUpperCase()}</strong> — <strong>${dateLabel}</strong>?`;
+
+      } else if (parsed.type === 'note') {
+        pendingEntry = { type: 'note', note: parsed.note, col: COL.notes, dateLabel, date };
+        document.getElementById('confirmText').innerHTML =
+          `Add note for <strong>${dateLabel}</strong>:<br><br><em>"${escapeText(parsed.note)}"</em>`;
+      }
+
+      document.getElementById('confirmBox').classList.add('visible');
+      setStatus('');
+
+    } catch (err) {
+      setStatus('Error: ' + err.message, true);
+      console.error(err);
+    }
+  }
+
+  // ── Confirm UI ────────────────────────────────────────────────────────────
+  function hideConfirm() {
+    document.getElementById('confirmBox').classList.remove('visible');
+    pendingEntry = null;
+  }
+
+  document.getElementById('btnNo').addEventListener('click', () => {
+    hideConfirm();
+    transcript.classList.remove('visible');
+    setStatus('');
+    editMode = false;
+  });
+
+  document.getElementById('btnEdit').addEventListener('click', () => {
+    const form = document.getElementById('editForm');
+    if (!pendingEntry) return;
+    editMode = true;
+
+    if (pendingEntry.type === 'milk') {
+      const entryDate = localDateStr(pendingEntry.date || new Date());
+      form.innerHTML = `
+        <div class="edit-row">
+          <div class="edit-label">Cow</div>
+          <select class="edit-select" id="editCow">
+            <option value="poppy" ${pendingEntry.cow === 'poppy' ? 'selected' : ''}>Poppy</option>
+            <option value="aurora" ${pendingEntry.cow === 'aurora' ? 'selected' : ''}>Aurora Rose</option>
+          </select>
+        </div>
+        <div class="edit-row">
+          <div class="edit-label">Session</div>
+          <select class="edit-select" id="editSession">
+            <option value="am" ${pendingEntry.session === 'am' ? 'selected' : ''}>AM</option>
+            <option value="pm" ${pendingEntry.session === 'pm' ? 'selected' : ''}>PM</option>
+          </select>
+        </div>
+        <div class="edit-row">
+          <div class="edit-label">Amount (kg)</div>
+          <input class="edit-input" id="editKg" type="number" step="0.1" min="0" value="${pendingEntry.kg}" />
+        </div>
+        <div class="edit-date">
+          <div class="edit-label">Date</div>
+          <input type="date" id="editDate" value="${entryDate}" />
+        </div>`;
+    } else {
+      const entryDateNote = localDateStr(pendingEntry.date || new Date());
+      const noteInput = document.createElement('div');
+      noteInput.className = 'edit-row';
+      noteInput.innerHTML = '<div class="edit-label">Note</div>';
+      const input = document.createElement('textarea');
+      input.className = 'edit-input';
+      input.id = 'editNote';
+      input.rows = 4;
+      input.style.resize = 'vertical';
+      input.value = pendingEntry.note;
+      noteInput.appendChild(input);
+      const dateRow = document.createElement('div');
+      dateRow.className = 'edit-date';
+      dateRow.innerHTML = '<div class="edit-label">Date</div><input type="date" id="editDate" value="' + entryDateNote + '" />';
+      form.innerHTML = '';
+      form.appendChild(noteInput);
+      form.appendChild(dateRow);
+    }
+
+    form.classList.add('visible');
+  });
+
+  document.getElementById('btnYes').addEventListener('click', async () => {
+    if (!pendingEntry) return;
+
+    // Apply any edits from the form if it's open
+    const form = document.getElementById('editForm');
+    if (form.classList.contains('visible')) {
+      // Read edited date if present
+      const editDateEl = document.getElementById('editDate');
+      if (editDateEl && editDateEl.value) {
+        const [y, m, d] = editDateEl.value.split('-').map(Number);
+        let editedDate;
+        try { editedDate = parseDate(editDateEl.value); } catch { setStatus('Check the date.',true);return; }
+        pendingEntry.date = editedDate;
+        pendingEntry.dateLabel = formatDateLabel(editedDate);
+      }
+
+      if (pendingEntry.type === 'milk') {
+        const cow     = document.getElementById('editCow').value;
+        const session = document.getElementById('editSession').value;
+        const kg      = parseFloat(document.getElementById('editKg').value);
+        if (isNaN(kg) || kg <= 0) { setStatus('Please enter a valid amount.', true); return; }
+        const col = COL[cow]?.[session];
+        if (!col) { setStatus('Invalid cow or session.', true); return; }
+        pendingEntry = { ...pendingEntry, cow, session, kg, col };
+      } else {
+        const note = document.getElementById('editNote').value.trim();
+        if (!note) { setStatus('Note cannot be empty.', true); return; }
+        pendingEntry = { ...pendingEntry, note };
+      }
+      form.classList.remove('visible');
+    }
+
+    if (saving || !pendingEntry) return;
+    saving = true;
+    try {
+      pendingEntry.requestId ||= crypto.randomUUID();
+      pendingEntry.type === 'milk' ? await saveMilk(pendingEntry) : await saveNote(pendingEntry);
+    } finally { saving = false; }
+  });
+
+  // ── Save milk ─────────────────────────────────────────────────────────────
+  async function saveMilk({ date, requestId, cow, session, kg, col, dateLabel }) {
+    setStatus('Saving…');
+    document.getElementById('confirmBox').classList.remove('visible');
+    try {
+      const response = await sheetFetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ date: localDateStr(date), requestId, action: 'write', col, value: kg })
+      });
+      const ack = await response.json();
+      if (!response.ok || ack.success !== true || ack.requestId !== requestId ||
+          ack.date !== localDateStr(date)) throw Error('Unconfirmed save');
+      ++loadSequence;
+      if (localDateStr(date) === localDateStr(viewedDate)) updateMilkCard(cow, session, kg);
+      transcript.classList.remove('visible');
+      if (editMode) {
+        showSummary('milk', { cow, session, kg, dateLabel });
+        editMode = false;
+      } else {
+        showToast('Saved ✓');
+      }
+      pendingEntry = null;
+      setStatus('');
+    } catch (err) {
+      setStatus('Save unconfirmed. Check the sheet before retrying.', true);
+    }
+  }
+
+  // ── Save note (append) ────────────────────────────────────────────────────
+  async function saveNote({ date, requestId, note, col, dateLabel }) {
+    setStatus('Saving note…');
+    document.getElementById('confirmBox').classList.remove('visible');
+    try {
+      const response = await sheetFetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ date: localDateStr(date), requestId, action: 'append', col, value: note, separator: '; ' })
+      });
+      const ack = await response.json();
+      if (!response.ok || ack.success !== true || ack.requestId !== requestId ||
+          ack.date !== localDateStr(date)) throw Error('Unconfirmed save');
+      ++loadSequence;
+      if (localDateStr(date) === localDateStr(viewedDate)) appendNoteDisplay(note);
+      transcript.classList.remove('visible');
+      if (editMode) {
+        showSummary('note', { note, dateLabel });
+        editMode = false;
+      } else {
+        showToast('Note saved ✓');
+      }
+      pendingEntry = null;
+      setStatus('');
+    } catch (err) {
+      setStatus('Save unconfirmed. Check the sheet before retrying.', true);
+    }
+  }
+  // ── Summary modal ────────────────────────────────────────────────────────────
+  function showSummary(type, data) {
+    const overlay = document.getElementById('summaryOverlay');
+    const rows    = document.getElementById('summaryRows');
+    const title   = document.getElementById('summaryTitle');
+
+    rows.innerHTML = '';
+    if (type === 'milk') {
+      title.textContent = 'Saved — Milk Entry';
+      const cowLabel = data.cow === 'poppy' ? 'Poppy' : 'Aurora Rose';
+      const items = [
+        { key: 'Cow',     val: cowLabel },
+        { key: 'Session', val: data.session.toUpperCase() },
+        { key: 'Amount',  val: data.kg + ' kg' },
+        { key: 'Date',    val: data.dateLabel.charAt(0).toUpperCase() + data.dateLabel.slice(1) },
+      ];
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'summary-row';
+        row.innerHTML = '<span class="summary-key">' + item.key + '</span><span class="summary-val">' + escapeText(item.val) + '</span>';
+        rows.appendChild(row);
+      });
+    } else {
+      title.textContent = 'Saved — Note';
+      const items = [
+        { key: 'Date', val: data.dateLabel.charAt(0).toUpperCase() + data.dateLabel.slice(1) },
+        { key: 'Note', val: data.note },
+      ];
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'summary-row';
+        row.innerHTML = '<span class="summary-key">' + item.key + '</span><span class="summary-val">' + escapeText(item.val) + '</span>';
+        rows.appendChild(row);
+      });
+    }
+    overlay.classList.add('visible');
+  }
+
+  function dismissSummary() {
+    document.getElementById('summaryOverlay').classList.remove('visible');
+  }
+
+  // ── Card edit buttons ─────────────────────────────────────────────────────────
+  function openCardEdit(target) {
+    const dateLabel = formatDateLabel(viewedDate);
+    const date      = new Date(viewedDate);
+
+    if (target === 'notes') {
+      const currentNote = document.getElementById('daily-notes').textContent;
+      const hasNote = currentNote && currentNote !== 'No notes yet';
+      pendingEntry = {
+        type: 'note',
+        note: hasNote ? currentNote : '',
+        col: COL.notes, dateLabel, date
+      };
+      document.getElementById('confirmText').innerHTML =
+        "Edit today's <strong>notes</strong>:";
+    } else {
+      const cow = target; // 'poppy' or 'aurora'
+      const cowLabel = cow === 'poppy' ? 'Poppy' : 'Aurora Rose';
+      // Read existing displayed values from the cards
+      const amEl = document.getElementById(cow + '-am');
+      const pmEl = document.getElementById(cow + '-pm');
+      const existingAm = amEl && !amEl.classList.contains('empty') ? parseFloat(amEl.textContent) : 0;
+      const existingPm = pmEl && !pmEl.classList.contains('empty') ? parseFloat(pmEl.textContent) : 0;
+      // Default to AM; user can change session in the edit form
+      const defaultSession = existingPm > 0 && existingAm > 0 ? 'am' : (existingPm > 0 ? 'pm' : 'am');
+      const defaultKg = defaultSession === 'pm' ? existingPm : existingAm;
+      pendingEntry = {
+        type: 'milk', cow, session: defaultSession, kg: defaultKg,
+        col: COL[cow][defaultSession], dateLabel, date
+      };
+      document.getElementById('confirmText').innerHTML =
+        "Edit today's milk for <strong>" + cowLabel + "</strong>:";
+    }
+
+    // Show confirm box and immediately open edit form
+    document.getElementById('confirmBox').classList.add('visible');
+    editMode = true;
+    document.getElementById('btnEdit').click();
+  }
+
+  // ── Chart ────────────────────────────────────────────────────────────────────
+  let milkChartInstance = null;
+
+  function openChart() {
+    document.getElementById('chartOverlay').classList.add('visible');
+  }
+
+  function closeChart() {
+    document.getElementById('chartOverlay').classList.remove('visible');
+  }
+
+  // Line colours: Poppy=warm brown, Aurora=moss green; solid=total, dashed=AM, dotted=PM
+  const CHART_COLORS = {
+    poppyTotal : { r:139, g:90,  b:43  },
+    poppyAM    : { r:139, g:90,  b:43  },
+    poppyPM    : { r:139, g:90,  b:43  },
+    auroraTotal: { r:74,  g:92,  b:58  },
+    auroraAM   : { r:74,  g:92,  b:58  },
+    auroraPM   : { r:74,  g:92,  b:58  },
+  };
+
+  function rgba(c, a) { return `rgba(${c.r},${c.g},${c.b},${a})`; }
+
+
+  async function generateChart() {
+    const showPoppy  = document.getElementById('chkPoppy').checked;
+    const showAurora = document.getElementById('chkAurora').checked;
+    const showAM     = document.getElementById('chkAM').checked;
+    const showPM     = document.getElementById('chkPM').checked;
+    const showTotal  = document.getElementById('chkTotal').checked;
+    const days       = parseInt(document.getElementById('chartRange').value);
+
+    if (!showPoppy && !showAurora) {
+      document.getElementById('chartStatus').textContent = 'Please select at least one cow.';
+      return;
+    }
+    if (!showAM && !showPM && !showTotal) {
+      document.getElementById('chartStatus').textContent = 'Please select at least one session.';
+      return;
+    }
+
+    document.getElementById('chartStatus').textContent = 'Loading data…';
+    document.getElementById('chartWrap').classList.remove('visible');
+
+    // Build date range ending on viewedDate
+    const endDate   = new Date(viewedDate);
+    const startDate = new Date(viewedDate);
+    startDate.setDate(startDate.getDate() - (days - 1));
+
+    // Fetch all rows in a single call
+    const labels  = [];
+    const rowData = [];
+    const startDateKey = localDateStr(startDate);
+    const endDateKey   = localDateStr(endDate);
+
+    // Build date labels
+    for (let i = 0; i < days; i++) {
+      const d = new Date(startDate);
+      d.setDate(d.getDate() + i);
+      labels.push(d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year:'numeric' }));
+    }
+
+    try {
+      const url = APPS_SCRIPT_URL + '?action=readRange&startDateKey=' + startDateKey + '&endDateKey=' + endDateKey + '&cols=11,12,14,15';
+      const res = await sheetFetch(url, { method: 'GET', redirect: 'follow' });
+      const data = await res.json();
+      if (!data.success) throw Error('Chart unavailable');
+      const v = data.values;
+      const col11 = v[11] || [];
+      const col12 = v[12] || [];
+      const col14 = v[14] || [];
+      const col15 = v[15] || [];
+
+      for (let i = 0; i < days; i++) {
+        rowData.push({
+          poppyAM : (col11[i] && col11[i] !== 0) ? col11[i] : null,
+          poppyPM : (col12[i] && col12[i] !== 0) ? col12[i] : null,
+          auroraAM: (col14[i] && col14[i] !== 0) ? col14[i] : null,
+          auroraPM: (col15[i] && col15[i] !== 0) ? col15[i] : null,
+        });
+      }
+    } catch(e) {
+      document.getElementById('chartStatus').textContent = 'Unable to load this date range.';
+      return;
+    }
+
+    // Build datasets
+    const datasets = [];
+
+    if (showPoppy) {
+      if (showAM) datasets.push({
+        label: 'Poppy AM',
+        data: rowData.map(r => r.poppyAM),
+        borderColor: rgba(CHART_COLORS.poppyAM, 1),
+        backgroundColor: rgba(CHART_COLORS.poppyAM, 0.1),
+        borderDash: [6, 3],
+        tension: 0.3, pointRadius: 4, spanGaps: false,
+      });
+      if (showPM) datasets.push({
+        label: 'Poppy PM',
+        data: rowData.map(r => r.poppyPM),
+        borderColor: rgba(CHART_COLORS.poppyPM, 1),
+        backgroundColor: rgba(CHART_COLORS.poppyPM, 0.1),
+        borderDash: [2, 3],
+        tension: 0.3, pointRadius: 4, spanGaps: false,
+      });
+      if (showTotal) datasets.push({
+        label: 'Poppy Total',
+        data: rowData.map(r => (r.poppyAM !== null || r.poppyPM !== null)
+          ? (r.poppyAM || 0) + (r.poppyPM || 0) : null),
+        borderColor: rgba(CHART_COLORS.poppyTotal, 1),
+        backgroundColor: rgba(CHART_COLORS.poppyTotal, 0.1),
+        borderWidth: 2.5,
+        tension: 0.3, pointRadius: 4, spanGaps: false,
+      });
+    }
+
+    if (showAurora) {
+      if (showAM) datasets.push({
+        label: 'Aurora AM',
+        data: rowData.map(r => r.auroraAM),
+        borderColor: rgba(CHART_COLORS.auroraAM, 1),
+        backgroundColor: rgba(CHART_COLORS.auroraAM, 0.1),
+        borderDash: [6, 3],
+        tension: 0.3, pointRadius: 4, spanGaps: false,
+      });
+      if (showPM) datasets.push({
+        label: 'Aurora PM',
+        data: rowData.map(r => r.auroraPM),
+        borderColor: rgba(CHART_COLORS.auroraPM, 1),
+        backgroundColor: rgba(CHART_COLORS.auroraPM, 0.1),
+        borderDash: [2, 3],
+        tension: 0.3, pointRadius: 4, spanGaps: false,
+      });
+      if (showTotal) datasets.push({
+        label: 'Aurora Total',
+        data: rowData.map(r => (r.auroraAM !== null || r.auroraPM !== null)
+          ? (r.auroraAM || 0) + (r.auroraPM || 0) : null),
+        borderColor: rgba(CHART_COLORS.auroraTotal, 1),
+        backgroundColor: rgba(CHART_COLORS.auroraTotal, 0.1),
+        borderWidth: 2.5,
+        tension: 0.3, pointRadius: 4, spanGaps: false,
+      });
+    }
+
+    // Destroy previous chart instance
+    if (milkChartInstance) {
+      milkChartInstance.destroy();
+      milkChartInstance = null;
+    }
+
+    const ctx = document.getElementById('milkChart').getContext('2d');
+    milkChartInstance = new Chart(ctx, {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        interaction: { mode: 'nearest', intersect: true },
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 24, font: { size: 12 } } },
+          tooltip: {
+            callbacks: {
+              label: ctx => ctx.dataset.label + ': ' + (ctx.parsed.y !== null ? ctx.parsed.y + ' kg' : '—')
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { font: { size: 11 }, maxRotation: 45 } },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: 'kg', font: { size: 12 } },
+            ticks: { font: { size: 11 } }
+          }
+        }
+      }
+    });
+
+    document.getElementById('chartWrap').classList.add('visible');
+    document.getElementById('chartStatus').textContent = '';
+  }
+
+  // ── Service Worker registration ──────────────────────────────────────────────
+  showMainApp();
+</script>
+  <!-- Daily quote modal -->
+  <div class="quote-overlay" id="quoteOverlay">
+    <div class="quote-card">
+      <div class="quote-text" id="quoteText"></div>
+      <div class="quote-attribution" id="quoteAttribution"></div>
+      <button class="quote-btn" onclick="dismissQuote()">Let's go 🐄</button>
+    </div>
+  </div>
+
+  <!-- Chart modal -->
+  <div class="chart-overlay" id="chartOverlay">
+    <div class="chart-modal">
+      <div class="chart-modal-header">
+        <h2>Milk Production</h2>
+        <button onclick="closeChart()">×</button>
+      </div>
+
+      <div class="chart-section-label">Cows</div>
+      <div class="chart-checkboxes">
+        <label class="chart-check"><input type="checkbox" id="chkPoppy" checked> Poppy</label>
+        <label class="chart-check"><input type="checkbox" id="chkAurora" checked> Aurora Rose</label>
+      </div>
+
+      <div class="chart-section-label">Sessions</div>
+      <div class="chart-checkboxes">
+        <label class="chart-check"><input type="checkbox" id="chkAM"> AM</label>
+        <label class="chart-check"><input type="checkbox" id="chkPM"> PM</label>
+        <label class="chart-check"><input type="checkbox" id="chkTotal" checked> Daily Total</label>
+      </div>
+
+      <div class="chart-section-label">Time Range</div>
+      <select class="chart-select" id="chartRange">
+        <option value="3">3 days</option>
+        <option value="7">7 days</option>
+        <option value="14" selected>14 days</option>
+        <option value="31">31 days</option>
+      </select>
+
+      <button class="chart-btn" id="btnGenerateChart" onclick="generateChart()">Generate Chart</button>
+
+      <div id="chartStatus"></div>
+      <div class="chart-wrap" id="chartWrap">
+        <canvas id="milkChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-save summary modal -->
+  <div class="summary-overlay" id="summaryOverlay">
+    <div class="summary-card">
+      <div class="summary-title" id="summaryTitle">Saved</div>
+      <div class="summary-rows" id="summaryRows"></div>
+      <button class="btn-dismiss" id="btnDismiss" onclick="dismissSummary()">Close</button>
+    </div>
+  </div>
+
+  <div class="footer">Milk Logger · Google sign-in · v1.1.0</div>
+</body>
+</html>
+
