@@ -47,7 +47,7 @@ function prepareYears_(){
    }
    s.getRange(3,1,n,1).setValues(Array.from({length:n},(_,i)=>[Utilities.parseDate(iso_(start+i*DAY),tz,'yyyy-MM-dd')])).setNumberFormat('dd/mm/yyyy');
    SpreadsheetApp.flush();
-   s.setName(String(y));
+   fillAnnualFormulas_(s,n); SpreadsheetApp.flush(); s.setName(String(y));
   }
   span_(b,start,end-DAY);
  }
